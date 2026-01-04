@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Генеалогическое древо</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Шапка -->
+        <header class="header">
+            <h1>Генеалогическое древо</h1>
+            <div class="header-controls">
+                <label for="file-input" class="upload-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    Загрузить XML
+                </label>
+                <input type="file" id="file-input" accept=".xml" hidden>
+            </div>
+        </header>
+
+        <!-- Панель инструментов -->
+        <div class="toolbar" id="toolbar" style="display: none;">
+            <div class="search-container">
+                <input type="text" id="search-input" placeholder="Поиск по имени...">
+                <button id="search-btn" class="icon-btn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <path d="m21 21-4.35-4.35"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="zoom-controls">
+                <button id="zoom-in" class="icon-btn" title="Приблизить">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <path d="m21 21-4.35-4.35"/>
+                        <path d="M11 8v6"/>
+                        <path d="M8 11h6"/>
+                    </svg>
+                </button>
+                <button id="zoom-out" class="icon-btn" title="Отдалить">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"/>
+                        <path d="m21 21-4.35-4.35"/>
+                        <path d="M8 11h6"/>
+                    </svg>
+                </button>
+                <button id="reset-view" class="icon-btn" title="Сбросить вид">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="view-controls">
+                <button id="view-tree" class="view-btn active" title="Древовидный вид">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 3v6"/>
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M12 15v6"/>
+                        <path d="M6 18h12"/>
+                        <path d="M6 18v-3"/>
+                        <path d="M18 18v-3"/>
+                    </svg>
+                </button>
+                <button id="view-radial" class="view-btn" title="Радиальный вид">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <circle cx="12" cy="12" r="6"/>
+                        <circle cx="12" cy="12" r="2"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="stats" id="stats"></div>
+        </div>
+
+        <!-- Основная область -->
+        <main class="main-content">
+            <!-- Приветственный экран -->
+            <div class="welcome-screen" id="welcome-screen">
+                <div class="welcome-content">
+                    <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M12 3v6"/>
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M12 15v6"/>
+                        <path d="M6 18h12"/>
+                        <path d="M6 18v-3"/>
+                        <path d="M18 18v-3"/>
+                        <path d="M3 21h18"/>
+                    </svg>
+                    <h2>Загрузите файл генеалогического древа</h2>
+                    <p>Поддерживается формат XML программы "Древо Жизни"</p>
+                    <label for="file-input-main" class="upload-btn-large">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                        Выбрать файл
+                    </label>
+                    <input type="file" id="file-input-main" accept=".xml" hidden>
+                    <p class="hint">Или перетащите файл сюда</p>
+                </div>
+            </div>
+
+            <!-- Контейнер для древа -->
+            <div class="tree-container" id="tree-container" style="display: none;">
+                <svg id="tree-svg"></svg>
+            </div>
+        </main>
+
+        <!-- Боковая панель с информацией о персоне -->
+        <aside class="sidebar" id="sidebar">
+            <button class="sidebar-close" id="sidebar-close">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6 6 18"/>
+                    <path d="m6 6 12 12"/>
+                </svg>
+            </button>
+            <div class="person-details" id="person-details">
+                <!-- Детали персоны будут вставлены динамически -->
+            </div>
+        </aside>
+
+        <!-- Мобильное меню -->
+        <nav class="mobile-nav" id="mobile-nav">
+            <button class="mobile-nav-btn" id="mobile-search-btn">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.35-4.35"/>
+                </svg>
+                <span>Поиск</span>
+            </button>
+            <button class="mobile-nav-btn" id="mobile-center-btn">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span>Центр</span>
+            </button>
+            <button class="mobile-nav-btn" id="mobile-stats-btn">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 3v18h18"/>
+                    <path d="m19 9-5 5-4-4-3 3"/>
+                </svg>
+                <span>Статистика</span>
+            </button>
+        </nav>
+
+        <!-- Модальное окно поиска для мобильных -->
+        <div class="modal" id="search-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>Поиск</h3>
+                    <button class="modal-close" id="search-modal-close">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <input type="text" id="mobile-search-input" placeholder="Введите имя...">
+                    <div class="search-results" id="search-results"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Модальное окно статистики для мобильных -->
+        <div class="modal" id="stats-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>Статистика</h3>
+                    <button class="modal-close" id="stats-modal-close">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body" id="stats-modal-body">
+                    <!-- Статистика будет вставлена динамически -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="parser.js"></script>
+    <script src="tree.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
