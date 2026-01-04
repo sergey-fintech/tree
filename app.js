@@ -1,5 +1,6 @@
 /**
  * Главное приложение генеалогического древа
+ * Данные загружаются автоматически из data.js
  */
 class FamilyTreeApp {
     constructor() {
@@ -15,19 +16,48 @@ class FamilyTreeApp {
      */
     init() {
         this.bindEvents();
-        this.setupDragAndDrop();
+
+        // Автоматически загружаем данные при запуске
+        if (typeof FAMILY_DATA !== 'undefined') {
+            this.loadEmbeddedData();
+        }
+    }
+
+    /**
+     * Загрузка встроенных данных
+     */
+    loadEmbeddedData() {
+        // Создаём парсер с готовыми данными
+        this.parser = new EmbeddedDataParser(FAMILY_DATA);
+
+        console.log('Загружено:', {
+            persons: this.parser.persons.size,
+            relationships: this.parser.relationships.length
+        });
+
+        // Показываем интерфейс
+        document.getElementById('welcome-screen').style.display = 'none';
+        document.getElementById('tree-container').style.display = 'block';
+        document.getElementById('toolbar').style.display = 'flex';
+        document.getElementById('mobile-nav').style.display = 'flex';
+
+        // Инициализируем визуализацию
+        this.visualization = new FamilyTreeVisualization('tree-svg');
+        this.visualization.loadData(this.parser);
+
+        // Настраиваем обработчики
+        this.visualization.onNodeClick = (person) => {
+            this.showPersonDetails(person.id);
+        };
+
+        // Обновляем статистику
+        this.updateStats();
     }
 
     /**
      * Привязка обработчиков событий
      */
     bindEvents() {
-        // Загрузка файла
-        const fileInputs = document.querySelectorAll('#file-input, #file-input-main');
-        fileInputs.forEach(input => {
-            input.addEventListener('change', (e) => this.handleFileSelect(e));
-        });
-
         // Кнопки управления
         document.getElementById('zoom-in')?.addEventListener('click', () => {
             this.visualization?.zoomIn();
@@ -108,111 +138,6 @@ class FamilyTreeApp {
                 }
             });
         });
-    }
-
-    /**
-     * Настройка drag and drop
-     */
-    setupDragAndDrop() {
-        const welcomeScreen = document.getElementById('welcome-screen');
-        const treeContainer = document.getElementById('tree-container');
-
-        const handleDragOver = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget.classList.add('drag-over');
-        };
-
-        const handleDragLeave = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget.classList.remove('drag-over');
-        };
-
-        const handleDrop = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget.classList.remove('drag-over');
-
-            const files = e.dataTransfer.files;
-            if (files.length > 0) {
-                this.loadFile(files[0]);
-            }
-        };
-
-        [welcomeScreen, treeContainer].forEach(el => {
-            if (el) {
-                el.addEventListener('dragover', handleDragOver);
-                el.addEventListener('dragleave', handleDragLeave);
-                el.addEventListener('drop', handleDrop);
-            }
-        });
-    }
-
-    /**
-     * Обработка выбора файла
-     */
-    handleFileSelect(event) {
-        const file = event.target.files[0];
-        if (file) {
-            this.loadFile(file);
-        }
-    }
-
-    /**
-     * Загрузка файла
-     */
-    loadFile(file) {
-        if (!file.name.endsWith('.xml')) {
-            alert('Пожалуйста, выберите XML-файл');
-            return;
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = (e) => {
-            try {
-                this.processXML(e.target.result);
-            } catch (error) {
-                console.error('Ошибка загрузки:', error);
-                alert('Ошибка при обработке файла: ' + error.message);
-            }
-        };
-
-        reader.onerror = () => {
-            alert('Ошибка чтения файла');
-        };
-
-        reader.readAsText(file, 'UTF-8');
-    }
-
-    /**
-     * Обработка XML
-     */
-    processXML(xmlString) {
-        // Парсинг
-        this.parser = new FamilyTreeParser();
-        const data = this.parser.parse(xmlString);
-
-        console.log('Загружено:', data);
-
-        // Показываем интерфейс
-        document.getElementById('welcome-screen').style.display = 'none';
-        document.getElementById('tree-container').style.display = 'block';
-        document.getElementById('toolbar').style.display = 'flex';
-        document.getElementById('mobile-nav').style.display = 'flex';
-
-        // Инициализируем визуализацию
-        this.visualization = new FamilyTreeVisualization('tree-svg');
-        this.visualization.loadData(this.parser);
-
-        // Настраиваем обработчики
-        this.visualization.onNodeClick = (person) => {
-            this.showPersonDetails(person.id);
-        };
-
-        // Обновляем статистику
-        this.updateStats();
     }
 
     /**
@@ -343,7 +268,6 @@ class FamilyTreeApp {
      */
     renderPersonDetails(person) {
         const sex = person.sex === 'М' ? 'male' : 'female';
-        const icon = person.sex === 'М' ? '♂' : '♀';
 
         let html = `
             <div class="person-header">
@@ -384,13 +308,6 @@ class FamilyTreeApp {
             html += `<div class="person-info-item">
                 <span class="person-info-label">Место смерти</span>
                 <span class="person-info-value">${person.places.death.name}</span>
-            </div>`;
-        }
-
-        if (person.deathReason) {
-            html += `<div class="person-info-item">
-                <span class="person-info-label">Причина смерти</span>
-                <span class="person-info-value">${person.deathReason}</span>
             </div>`;
         }
 
@@ -580,6 +497,243 @@ class FamilyTreeApp {
      */
     closeModal(modalId) {
         document.getElementById(modalId)?.classList.remove('open');
+    }
+}
+
+/**
+ * Парсер встроенных данных (замена FamilyTreeParser для готовых данных)
+ */
+class EmbeddedDataParser {
+    constructor(data) {
+        this.persons = new Map();
+        this.relationships = data.relationships || [];
+        this.places = new Map();
+
+        // Загружаем персоны
+        data.persons.forEach(p => {
+            this.persons.set(p.id, p);
+        });
+
+        // Добавляем родственные связи к персонам
+        this.buildPersonRelatives();
+    }
+
+    /**
+     * Построение связей родственников для каждой персоны
+     */
+    buildPersonRelatives() {
+        this.relationships.forEach(rel => {
+            const person = this.persons.get(rel.from);
+            if (person) {
+                const relatedPerson = this.persons.get(rel.to);
+                if (relatedPerson) {
+                    if (!person.relatives) person.relatives = [];
+
+                    let relCode = '';
+                    let relName = '';
+
+                    if (rel.type === 'parent') {
+                        relCode = relatedPerson.sex === 'М' ? 'F' : 'M';
+                        relName = relatedPerson.sex === 'М' ? 'Отец' : 'Мать';
+                    } else if (rel.type === 'spouse') {
+                        relCode = relatedPerson.sex === 'М' ? 'A' : 'B';
+                        relName = relatedPerson.sex === 'М' ? 'Муж' : 'Жена';
+                    } else if (rel.type === 'child') {
+                        relCode = relatedPerson.sex === 'М' ? 'S' : 'D';
+                        relName = relatedPerson.sex === 'М' ? 'Сын' : 'Дочь';
+                    }
+
+                    // Проверяем, не добавлена ли уже эта связь
+                    const exists = person.relatives.some(r => r.id === rel.to && r.relationCode === relCode);
+                    if (!exists) {
+                        person.relatives.push({
+                            id: rel.to,
+                            relation: relName,
+                            relationCode: relCode,
+                            fullname: relatedPerson.fullname
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * Парсинг года из даты
+     */
+    parseYear(dateStr) {
+        if (!dateStr) return 9999;
+        const match = dateStr.match(/(\d{4})/);
+        if (match) return parseInt(match[1]);
+        return 9999;
+    }
+
+    /**
+     * Получение статистики
+     */
+    getStatistics() {
+        const persons = Array.from(this.persons.values());
+        const males = persons.filter(p => p.sex === 'М');
+        const females = persons.filter(p => p.sex === 'Ж');
+
+        const generations = this.calculateGenerations();
+
+        let earliestYear = Infinity;
+        let latestYear = -Infinity;
+
+        persons.forEach(p => {
+            const birthYear = this.parseYear(p.birthDate);
+            if (birthYear < 9999 && birthYear < earliestYear) {
+                earliestYear = birthYear;
+            }
+            if (birthYear < 9999 && birthYear > latestYear) {
+                latestYear = birthYear;
+            }
+        });
+
+        const surnames = new Set();
+        persons.forEach(p => {
+            if (p.surname) surnames.add(p.surname);
+        });
+
+        return {
+            totalPersons: persons.length,
+            males: males.length,
+            females: females.length,
+            generations: generations,
+            earliestYear: earliestYear < Infinity ? earliestYear : null,
+            latestYear: latestYear > -Infinity ? latestYear : null,
+            timespan: earliestYear < Infinity && latestYear > -Infinity ?
+                latestYear - earliestYear : null,
+            uniqueSurnames: surnames.size,
+            surnames: Array.from(surnames),
+            places: this.places.size
+        };
+    }
+
+    /**
+     * Вычисление количества поколений
+     */
+    calculateGenerations() {
+        const persons = Array.from(this.persons.values());
+        const generations = new Map();
+
+        const personsWithParents = new Set();
+        this.relationships.forEach(rel => {
+            if (rel.type === 'parent') {
+                personsWithParents.add(rel.from);
+            }
+        });
+
+        const roots = persons.filter(p => !personsWithParents.has(p.id));
+        const queue = roots.map(r => ({ id: r.id, gen: 0 }));
+        const visited = new Set();
+
+        // Build child map
+        const childMap = new Map();
+        this.relationships.forEach(rel => {
+            if (rel.type === 'parent') {
+                if (!childMap.has(rel.to)) {
+                    childMap.set(rel.to, []);
+                }
+                childMap.get(rel.to).push(rel.from);
+            }
+        });
+
+        while (queue.length > 0) {
+            const { id, gen } = queue.shift();
+            if (visited.has(id)) continue;
+            visited.add(id);
+            generations.set(id, gen);
+
+            const children = childMap.get(id) || [];
+            children.forEach(childId => {
+                if (!visited.has(childId)) {
+                    queue.push({ id: childId, gen: gen + 1 });
+                }
+            });
+        }
+
+        let maxGen = 0;
+        generations.forEach(gen => {
+            if (gen > maxGen) maxGen = gen;
+        });
+
+        return maxGen + 1;
+    }
+
+    /**
+     * Поиск персон по имени
+     */
+    searchPersons(query) {
+        const lowerQuery = query.toLowerCase();
+        return Array.from(this.persons.values()).filter(p =>
+            p.fullname.toLowerCase().includes(lowerQuery) ||
+            (p.firstName && p.firstName.toLowerCase().includes(lowerQuery)) ||
+            (p.surname && p.surname.toLowerCase().includes(lowerQuery))
+        );
+    }
+
+    /**
+     * Получение полной информации о персоне
+     */
+    getPersonDetails(personId) {
+        const person = this.persons.get(personId);
+        if (!person) return null;
+
+        const parents = [];
+        const children = [];
+        const spouses = [];
+        const siblings = [];
+
+        // Find relationships
+        this.relationships.forEach(rel => {
+            if (rel.from === personId) {
+                const relatedPerson = this.persons.get(rel.to);
+                if (relatedPerson) {
+                    if (rel.type === 'parent') {
+                        parents.push({ ...relatedPerson });
+                    } else if (rel.type === 'spouse') {
+                        spouses.push({ ...relatedPerson });
+                    }
+                }
+            }
+            if (rel.to === personId) {
+                const relatedPerson = this.persons.get(rel.from);
+                if (relatedPerson) {
+                    if (rel.type === 'parent') {
+                        children.push({ ...relatedPerson });
+                    }
+                }
+            }
+        });
+
+        // Find siblings (people with same parents)
+        const myParentIds = new Set();
+        this.relationships.forEach(rel => {
+            if (rel.from === personId && rel.type === 'parent') {
+                myParentIds.add(rel.to);
+            }
+        });
+
+        if (myParentIds.size > 0) {
+            this.relationships.forEach(rel => {
+                if (rel.type === 'parent' && myParentIds.has(rel.to) && rel.from !== personId) {
+                    const sibling = this.persons.get(rel.from);
+                    if (sibling && !siblings.some(s => s.id === sibling.id)) {
+                        siblings.push({ ...sibling });
+                    }
+                }
+            });
+        }
+
+        return {
+            ...person,
+            parents,
+            children: children.sort((a, b) => this.parseYear(a.birthDate) - this.parseYear(b.birthDate)),
+            spouses,
+            siblings
+        };
     }
 }
 
